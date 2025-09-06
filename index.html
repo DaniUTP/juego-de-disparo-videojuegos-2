@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego personaje - 3 Niveles</title>
+    <script src="phaser.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #0a0a2a;
+            overflow: hidden;
+            color: white;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #bloque_juego {
+            position: relative;
+            width: 370px;
+            height: 800px;
+            border: 2px solid #4a4af0;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(74, 74, 240, 0.5);
+        }
+
+        #start-screen,
+        #win-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #0a0a2a, #1a1a4a);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .title {
+            font-size: 32px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 10px #4a4af0, 0 0 20px #4a4af0;
+            margin-bottom: 20px;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+
+        .subtitle {
+            font-size: 20px;
+            color: #a0a0ff;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .author {
+            font-size: 18px;
+            color: #4a4af0;
+            margin-bottom: 60px;
+            text-align: center;
+            font-style: italic;
+        }
+
+        .start-button {
+            padding: 15px 40px;
+            font-size: 20px;
+            background: linear-gradient(to bottom, #4a4af0, #2a2aa0);
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(74, 74, 240, 0.7);
+        }
+
+        .start-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(74, 74, 240, 0.9);
+        }
+
+        .stars {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle linear infinite;
+        }
+
+        @keyframes twinkle {
+
+            0%,
+            100% {
+                opacity: 0.2;
+            }
+
+            50% {
+                opacity: 1;
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .level-text {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 24px;
+            color: #fff;
+            text-shadow: 0 0 5px #4a4af0;
+            z-index: 5;
+        }
+
+        .countdown {
+            position: absolute;
+            bottom: 100px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 18px;
+            color: #a0a0ff;
+            z-index: 5;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="game-container">
+        <div id="bloque_juego">
+            <div id="start-screen">
+                <div class="stars" id="stars"></div>
+                <h1 class="title">NAVE ESPACIAL</h1>
+                <p class="subtitle">Defiende la galaxia de los invasores</p>
+                <p class="author">Creado por Gerardo Daniel Aldana Leiva</p>
+                <button class="start-button" id="start-button">INICIAR JUEGO</button>
+            </div>
+
+            <div id="win-screen" class="hidden">
+                <div class="stars"></div>
+                <h1 class="title">¡FELICIDADES!</h1>
+                <p class="subtitle">Has completado todos los niveles</p>
+                <p class="author">¡Eres un verdadero héroe galáctico!</p>
+                <p class="author">Creado por Gerardo Daniel Aldana Leiva</p>
+                <div id="countdown" class="countdown">Reiniciando en 5 segundos...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales
+        let juego;
+        let fondoJuego;
+        let personaje;
+        let teclaDerecha;
+        let teclaIzquierda;
+        let enemigos;
+        let balas;
+        let tiempoBala = 0;
+        let botonDisparo;
+        let nivelActual = 1;
+        let nivelTexto;
+        let enemigosEliminados = 0;
+        let totalEnemigosNivel = 0;
+        let esperandoSiguienteNivel = false;
+        let startSound;
+        let disparoSound;
+        let winSound;
+        let countdownInterval;
+        let winSoundJS; // Variable global para el sonido de victoria fuera de Phaser
+
+        // Configuración de niveles
+        const configuracionNiveles = {
+            1: { filas: 3, columnas: 3, velocidad: 1000, posX: 100, posY: 390, tipoEnemigo: 'enemigo' },
+            2: { filas: 4, columnas: 4, velocidad: 800, posX: 70, posY: 350, tipoEnemigo: 'enemigo2' },
+            3: { filas: 5, columnas: 5, velocidad: 600, posX: 40, posY: 300, tipoEnemigo: 'enemigo3' }
+        };
+
+        let estadoPrincipal = {
+            preload: function () {
+                juego.load.image('fondo', 'img/bg.png');
+                juego.load.spritesheet('enemigo', 'img/enemigo1.png', 48, 48);
+
+                // Cambio importante: cargar como imagen en lugar de spritesheet
+                juego.load.image('enemigo2', 'img/enemigo2.png');
+                juego.load.image('enemigo3', 'img/enemigo3.png');
+
+                juego.load.image('laser', 'img/laser2.png');
+                juego.load.spritesheet('animacion', 'img/spritesheet1.png', 256, 256);
+
+                // Cargar sonidos
+                juego.load.audio('startSound', 'sonido/startGame.mp3');
+                juego.load.audio('disparoSound', 'sonido/disparo.mp3');
+                juego.load.audio('winSound', 'sonido/win.mp3');
+            },
+            create: function () {
+                fondoJuego = juego.add.tileSprite(0, 0, 370, 900, 'fondo');
+                personaje = juego.add.sprite(80, 500, 'animacion');
+                personaje.animations.add('movimiento', [0, 1, 2, 3, 4], 10, true);
+                botonDisparo = juego.input.keyboard.addKey(Phaser.Keyboard.SPACEBAR);
+
+                // Texto de nivel
+                nivelTexto = juego.add.text(juego.world.centerX, 20, 'Nivel ' + nivelActual,
+                    { font: '24px Arial', fill: '#ffffff', align: 'center' });
+                nivelTexto.anchor.set(0.5);
+                nivelTexto.setShadow(2, 2, 'rgba(0,0,0,0.5)', 0);
+
+                // Crear grupo de enemigos
+                enemigos = juego.add.group();
+                enemigos.enableBody = true;
+                enemigos.physicsBodyType = Phaser.Physics.ARCADE;
+
+                // Crear grupo de balas
+                balas = juego.add.group();
+                balas.enableBody = true;
+                balas.physicsBodyType = Phaser.Physics.ARCADE;
+                balas.createMultiple(20, 'laser');
+                balas.setAll('anchor.x', 0.1);
+                balas.setAll('anchor.y', -2.5);
+                balas.setAll('outOfBoundsKill', true);
+                balas.setAll('checkWorldBounds', true);
+
+                // Iniciar nivel
+                iniciarNivel(nivelActual);
+
+                teclaDerecha = juego.input.keyboard.addKey(Phaser.Keyboard.RIGHT);
+                teclaIzquierda = juego.input.keyboard.addKey(Phaser.Keyboard.LEFT);
+
+                // Inicializar los sonidos
+                startSound = juego.add.audio('startSound');
+                disparoSound = juego.add.audio('disparoSound');
+                winSound = juego.add.audio('winSound');
+            },
+            update: function () {
+                fondoJuego.tilePosition.x = -1;
+
+                if (teclaDerecha.isDown) {
+                    personaje.x++;
+                    personaje.animations.play('movimiento');
+                } else if (teclaIzquierda.isDown) {
+                    personaje.x--;
+                    personaje.animations.play('movimiento');
+                }
+
+                let bala;
+                if (botonDisparo.isDown) {
+                    if (juego.time.now > tiempoBala) {
+                        bala = balas.getFirstExists(false);
+                        if (bala) {
+                            // Ajustar posición para que salga desde la cabeza del personaje
+                            bala.reset(personaje.x + personaje.width / 2 - 10, personaje.y - 30);
+                            bala.body.velocity.y = -300;
+                            tiempoBala = juego.time.now + 100;
+                            
+                            // Reproducir sonido de disparo
+                            disparoSound.play();
+                        }
+                    }
+                }
+
+                // Verificar si todos los enemigos fueron eliminados
+                if (enemigos.countLiving() === 0 && !esperandoSiguienteNivel) {
+                    esperandoSiguienteNivel = true;
+
+                    // Pequeña pausa antes de cambiar de nivel
+                    juego.time.events.add(1000, function () {
+                        if (nivelActual < 3) {
+                            // Pasar al siguiente nivel
+                            nivelActual++;
+                            nivelTexto.setText('Nivel ' + nivelActual);
+                            iniciarNivel(nivelActual);
+                            esperandoSiguienteNivel = false;
+                        } else {
+                            // Todos los niveles completados
+                            juego.paused = true;
+                            
+                            // Reproducir sonido de victoria usando el objeto de audio fuera de Phaser
+                            if (winSoundJS) {
+                                winSoundJS.currentTime = 0;
+                                winSoundJS.play().catch(e => console.log("Error reproduciendo sonido:", e));
+                            }
+                            
+                            // Mostrar pantalla de victoria
+                            document.getElementById('win-screen').classList.remove('hidden');
+                            
+                            // Iniciar cuenta regresiva para reiniciar
+                            iniciarCuentaRegresiva();
+                        }
+                    }, this);
+                }
+
+                juego.physics.arcade.overlap(balas, enemigos, colision, null, this);
+            }
+        };
+
+        function iniciarNivel(nivel) {
+            // Limpiar enemigos existentes
+            enemigos.removeAll();
+
+            const config = configuracionNiveles[nivel];
+
+            // Crear nuevos enemigos según la configuración del nivel
+            for (let y = 0; y < config.filas; y++) {
+                for (let x = 0; x < config.columnas; x++) {
+                    // Cambio importante: crear como imagen en lugar de spritesheet
+                    let enemig = enemigos.create(x * 50, y * 50, config.tipoEnemigo);
+                    enemig.anchor.setTo(0.5);
+                    enemig.checkWorldBounds = true;
+                    enemig.events.onOutOfBounds.add(function (enemigo) {
+                        enemigo.kill();
+                    }, this);
+
+                    // Ajustar escala si es necesario (para enemigos2.jpg y enemigos3.jpg)
+                    if (config.tipoEnemigo === 'enemigo2' || config.tipoEnemigo === 'enemigo3') {
+                        enemig.scale.setTo(0.4, 0.4); // Ajusta este valor según necesites
+                    }
+                }
+            }
+
+            // Posicionar y animar enemigos
+            enemigos.x = config.posX;
+            enemigos.y = config.posY;
+
+            // Detener cualquier animación previa
+            if (enemigos.tween) {
+                juego.tweens.remove(enemigos.tween);
+            }
+
+            // Crear nueva animación
+            enemigos.tween = juego.add.tween(enemigos).to(
+                { x: config.posX + 100 },
+                config.velocidad,
+                Phaser.Easing.Linear.None,
+                true, 0, 1000, true
+            );
+
+            // Reiniciar contador de enemigos eliminados
+            enemigosEliminados = 0;
+            totalEnemigosNivel = config.filas * config.columnas;
+        }
+
+        function colision(bala, enemigo) {
+            bala.kill();
+            enemigo.kill();
+            enemigosEliminados++;
+        }
+
+        function iniciarCuentaRegresiva() {
+            let segundos = 5;
+            const countdownElement = document.getElementById('countdown');
+            
+            countdownElement.textContent = `Reiniciando en ${segundos} segundos...`;
+            
+            countdownInterval = setInterval(function() {
+                segundos--;
+                countdownElement.textContent = `Reiniciando en ${segundos} segundos...`;
+                
+                if (segundos <= 0) {
+                    clearInterval(countdownInterval);
+                    reiniciarJuego();
+                }
+            }, 1000);
+        }
+
+        function reiniciarJuego() {
+            // Recargar la página para reiniciar completamente el juego
+            window.location.reload();
+        }
+
+        // Fuera del estado principal
+        let startSoundJS = new Audio('sonido/startGame.mp3');
+        winSoundJS = new Audio('sonido/win.mp3'); // Crear objeto de audio para el sonido de victoria
+
+        function iniciarJuego() {
+            // Reproducir sonido de inicio
+            startSoundJS.currentTime = 0;
+            startSoundJS.play();
+
+            // Ocultar pantallas
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+
+            // Reiniciar variables
+            nivelActual = 1;
+            enemigosEliminados = 0;
+            esperandoSiguienteNivel = false;
+
+            // Detener cualquier cuenta regresiva existente
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+            }
+
+            // Destruir juego anterior si existe
+            if (juego) {
+                juego.destroy();
+            }
+
+            // Crear nueva instancia
+            juego = new Phaser.Game(370, 800, Phaser.CANVAS, 'bloque_juego');
+            juego.state.add('principal', estadoPrincipal);
+            juego.state.start('principal');
+        }
+
+        // Agregar event listeners cuando el DOM esté cargado
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('start-button').addEventListener('click', iniciarJuego);
+
+            // Crear estrellas para la pantalla de inicio
+            const starsContainer = document.getElementById('stars');
+            if (starsContainer) {
+                for (let i = 0; i < 100; i++) {
+                    const star = document.createElement('div');
+                    star.classList.add('star');
+                    star.style.left = `${Math.random() * 100}%`;
+                    star.style.top = `${Math.random() * 100}%`;
+                    const size = Math.random() * 3;
+                    star.style.width = `${size}px`;
+                    star.style.height = `${size}px`;
+                    star.style.animationDuration = `${2 + Math.random() * 3}s`;
+                    star.style.animationDelay = `${Math.random() * 5}s`;
+                    starsContainer.appendChild(star);
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>
